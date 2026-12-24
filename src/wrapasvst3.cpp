@@ -1404,6 +1404,12 @@ bool ClapAsVst3::register_timer(uint32_t period_ms, clap_id *timer_id)
       // pass the id to the plugin
       *timer_id = to.timer_id;
 #if LIN
+      // A handler left on a free slot may still be registered with the host's run loop:
+      // unregister it before releasing it, or the host keeps calling a freed handler.
+      if (to.handler && _iRunLoop)
+      {
+        _iRunLoop->unregisterTimer(to.handler.get());
+      }
       to.handler.reset();
       attachTimers(_iRunLoop);
 #endif
@@ -1596,7 +1602,8 @@ void ClapAsVst3::attachTimers(Steinberg::Linux::IRunLoop *r)
 
     for (auto &t : _timersObjects)
     {
-      if (!t.handler)
+      // period 0 marks a free slot (unregister_timer): no handler for it
+      if (!t.handler && t.period != 0)
       {
         t.handler = Steinberg::owned(new TimerHandler(this, t.timer_id));
         _iRunLoop->registerTimer(t.handler.get(), t.period);
